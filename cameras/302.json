@@ -1,4 +1,4 @@
 {
-  "source": "",
-  "detector": "person"
+  "source": "C:/Users/Asus/Downloads/gettyimages-2168951551-640_adpp.mp4",
+  "detector": "yolo"
 }

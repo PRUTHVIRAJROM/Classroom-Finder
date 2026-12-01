@@ -5,7 +5,7 @@ rem Edit the 4 lines below once. The password is asked each time, so it is never
 set SITE=https://classroom-finder-6w04.onrender.com
 set ROOM=301
 set SOURCE=0
-set DETECTOR=face
+set DETECTOR=yolo
 
 cd /d "%~dp0"
 set /p KEY=Password (the CF_API_KEY from Render):

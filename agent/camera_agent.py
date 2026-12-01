@@ -7,7 +7,7 @@ Normally you do not run this file yourself: `python run.py` starts one worker pe
 room that has an address in the cameras folder. Run this file directly only on a separate classroom
 computer that should report to a server over the network:
 
-    python agent/camera_agent.py --room 301 --source 0 --detector face \\
+    python agent/camera_agent.py --room 301 --source 0 --detector yolo \\
         --server http://SERVER-IP:8000 --api-key YOUR_KEY
 """
 import argparse
@@ -22,10 +22,66 @@ import cv2
 import numpy as np
 import requests
 
-DETECTORS = ("face", "person")
+DETECTORS = ("yolo", "face", "person")
+DEFAULT_YOLO_MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                  "models", "yolo11s.onnx")
+_NET_LOCK = threading.Lock()   # one YOLO network is shared by all cameras, one frame at a time
+_NETS = {}
 
 
 # ---- detectors --------------------------------------------------------------
+def decode_yolo_people(out, scale, padx, pady, width, height, conf=0.35, nms=0.45):
+    """Turn raw YOLO11 output (1, 84, 8400) into [(x, y, w, h)] for the 'person' class only."""
+    p = np.asarray(out)[0]
+    if p.shape[0] < p.shape[1]:
+        p = p.T                                    # -> (8400, 84): cx, cy, w, h, 80 class scores
+    scores = p[:, 4]                               # class 0 = person
+    keep = scores >= conf
+    p, scores = p[keep], scores[keep]
+    if len(p) == 0:
+        return []
+    boxes = []
+    for cx, cy, w, h in p[:, :4]:
+        x1 = max(0.0, (cx - w / 2 - padx) / scale)
+        y1 = max(0.0, (cy - h / 2 - pady) / scale)
+        x2 = min(float(width), (cx + w / 2 - padx) / scale)
+        y2 = min(float(height), (cy + h / 2 - pady) / scale)
+        boxes.append([int(x1), int(y1), int(x2 - x1), int(y2 - y1)])
+    idx = cv2.dnn.NMSBoxes(boxes, scores.astype(float).tolist(), conf, nms)
+    return [tuple(boxes[int(i)]) for i in np.array(idx).reshape(-1)]
+
+
+class YoloDetector:
+    """Counts people with YOLO11 (models/yolo11s.onnx). Works for webcams and for CCTV that
+    sees whole rooms, including people sitting at desks. Runs on the CPU through OpenCV."""
+    kind = "yolo"
+
+    def __init__(self, model_path=None, conf=0.35, nms=0.45, size=640):
+        path = model_path or os.environ.get("CF_YOLO_MODEL") or DEFAULT_YOLO_MODEL
+        if not os.path.isfile(path):
+            raise RuntimeError(f"YOLO model not found at {path}. Keep models/yolo11s.onnx in the project.")
+        if not hasattr(cv2, "dnn"):
+            raise RuntimeError(f"This OpenCV build ({cv2.__version__}) cannot run YOLO.")
+        with _NET_LOCK:
+            if path not in _NETS:
+                _NETS[path] = cv2.dnn.readNetFromONNX(path)
+        self._net = _NETS[path]
+        self.conf, self.nms, self.size = conf, nms, size
+
+    def detect(self, frame):
+        h, w = frame.shape[:2]
+        s = min(self.size / w, self.size / h)
+        nw, nh = int(round(w * s)), int(round(h * s))
+        padx, pady = (self.size - nw) // 2, (self.size - nh) // 2
+        canvas = np.full((self.size, self.size, 3), 114, np.uint8)
+        canvas[pady:pady + nh, padx:padx + nw] = cv2.resize(frame, (nw, nh))
+        blob = cv2.dnn.blobFromImage(canvas, 1 / 255.0, (self.size, self.size), swapRB=True)
+        with _NET_LOCK:
+            self._net.setInput(blob)
+            out = self._net.forward()
+        return decode_yolo_people(out, s, padx, pady, w, h, self.conf, self.nms)
+
+
 class FaceDetector:
     """Counts faces looking at the camera. Best for a webcam on a desk."""
     kind = "face"
@@ -82,6 +138,8 @@ class PersonDetector:
 
 
 def make_detector(kind):
+    if kind == "yolo":
+        return YoloDetector()
     if kind == "face":
         return FaceDetector()
     if kind == "person":
@@ -269,7 +327,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description="Report people counts from one camera to a server")
     p.add_argument("--room", required=True, help="room id, e.g. 301 (must exist in rooms.json)")
     p.add_argument("--source", default="0", help="webcam number, video file, or CCTV stream URL")
-    p.add_argument("--detector", choices=DETECTORS, default="person")
+    p.add_argument("--detector", choices=DETECTORS, default="yolo")
     p.add_argument("--server", default="http://localhost:8000")
     p.add_argument("--api-key", default=os.environ.get("CF_API_KEY", ""))
     p.add_argument("--interval", type=float, default=10.0, help="seconds between reports")

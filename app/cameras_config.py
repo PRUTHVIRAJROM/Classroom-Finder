@@ -6,9 +6,9 @@ and so on. The room is taken from the file name.
 import json
 from pathlib import Path
 
-DETECTORS = ("face", "person")
+DETECTORS = ("yolo", "face", "person")
 
-PLACEHOLDER = '{\n  "source": "",\n  "detector": "person"\n}\n'
+PLACEHOLDER = '{\n  "source": "",\n  "detector": "yolo"\n}\n'
 
 
 def normalize_source(source):
@@ -48,9 +48,9 @@ def load_cameras(folder):
         source = data.get("source", "")
         if source is None or (isinstance(source, str) and not source.strip()):
             continue                                   # no address for this room yet
-        detector = data.get("detector", "person")
+        detector = data.get("detector", "yolo")
         if detector not in DETECTORS:
-            raise ValueError(f'{f.name}: detector must be "face" or "person"')
+            raise ValueError(f'{f.name}: detector must be "yolo", "face" or "person"')
         try:
             cameras.append({
                 "room": room,

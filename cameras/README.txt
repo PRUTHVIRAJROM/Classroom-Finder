@@ -7,8 +7,8 @@ Open a room's file and put its video address after "source":
   "source": "C:/Videos/test.mp4"                    a video file (use / instead of \ in paths)
   "source": ""                                      no camera yet: the room shows "No signal"
 
-"detector" is "face" (counts faces looking at the camera, good for a webcam)
-or "person" (counts whole bodies, for a camera that sees people from far away).
+"detector" is "yolo" (default, counts whole people, best accuracy), or the older
+"face" (faces only) and "person" (HOG bodies).
 
 Optional extras in a file:
   "enabled": false    switch this room's camera off without deleting the address

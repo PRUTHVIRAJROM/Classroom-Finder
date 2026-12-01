@@ -2,7 +2,7 @@
   "use strict";
 
   var POLL_MS = 5000;
-  var state = { rooms: [], summary: null, simulated: {}, minPeople: 7, status: "", building: "", fetchedAt: null, failed: false };
+  var state = { rooms: [], summary: null, simulated: {}, minPeople: 7, status: "", building: "", query: "", fetchedAt: null, failed: false };
   var STATUS_WORDS = { free: "free", occupied: "in use", unknown: "no signal" };
 
   var el = {
@@ -13,6 +13,9 @@
     rooms: document.getElementById("rooms"),
     building: document.getElementById("building"),
     seg: document.querySelectorAll(".seg button"),
+    search: document.getElementById("search"),
+    live: document.getElementById("live"),
+    fill: document.getElementById("meter-fill"),
   };
 
   function h(tag, cls, text) {
@@ -59,6 +62,12 @@
     var bottom = h("div");
     bottom.appendChild(h("div", "state", t.state));
     if (t.detail) bottom.appendChild(h("div", "detail", t.detail));
+    if (r.status !== "unknown") {
+      var bar = h("div", "occ"), fill = h("span");
+      fill.style.width = Math.min(100, Math.round(100 * (r.count || 0) / Math.max(1, state.minPeople))) + "%";
+      bar.appendChild(fill);
+      bottom.appendChild(bar);
+    }
     bottom.appendChild(h("div", "tag", t.tag || " "));   // always present so cards line up
     p.appendChild(top);
     p.appendChild(bottom);
@@ -72,6 +81,11 @@
     var s = state.summary;
     if (!s) return;
     el.count.textContent = s.free;
+    var total = state.rooms.length;
+    el.fill.style.width = total ? Math.round(100 * s.free / total) + "%" : "0%";
+    [["n-all", total], ["n-free", s.free], ["n-occupied", s.occupied], ["n-unknown", s.unknown]].forEach(function (x) {
+      document.getElementById(x[0]).textContent = x[1];
+    });
     el.heroText.textContent = s.free === 1 ? "room free right now" : "rooms free right now";
     var bits = [s.occupied + " in use"];
     if (s.unknown) bits.push(s.unknown + " with no signal");
@@ -115,7 +129,8 @@
 
   function renderRooms() {
     var shown = state.rooms.filter(function (r) {
-      return (!state.status || r.status === state.status) && (!state.building || r.building === state.building);
+      return (!state.status || r.status === state.status) && (!state.building || r.building === state.building) &&
+        (!state.query || (r.id + " " + (r.name || "")).toLowerCase().indexOf(state.query) >= 0);
     });
     el.rooms.replaceChildren();
 
@@ -150,6 +165,7 @@
   }
 
   function renderBanner() {
+    el.live.classList.toggle("off", state.failed);
     if (state.failed) {
       el.banner.hidden = false;
       el.banner.textContent = state.fetchedAt
@@ -203,6 +219,11 @@
 
   el.building.addEventListener("change", function () {
     state.building = el.building.value;
+    renderRooms();
+  });
+
+  el.search.addEventListener("input", function () {
+    state.query = el.search.value.trim().toLowerCase();
     renderRooms();
   });
 

@@ -293,7 +293,7 @@ class CamerasConfig(unittest.TestCase):
         self.assertEqual((cams[0]["source"], cams[0]["detector"]), (0, "face"))
         self.assertEqual(cams[1]["source"], "rtsp://u:p@10.0.0.5:554/s1")
         self.assertEqual((cams[1]["detector"], cams[1]["interval"], cams[1]["max_width"]),
-                         ("person", 2.0, 640))
+                         ("yolo", 2.0, 640))
 
     def test_webcam_zero_counts_as_an_address(self):
         cams = load_cameras(self.folder({"301.json": {"source": 0}}))
